@@ -1,7 +1,7 @@
 // SFFC Predictor — one function serves the whole API at /api/*
 import crypto from "node:crypto";
 import { db, getConfig, getPlayers, listGwNumbers, getGw, getPreds, slug, probeStorage, isStorageError } from "../../lib/store.mjs";
-import { gwRows, parseScore } from "../../lib/scoring.mjs";
+import { gwRows, parseScore, rankRows } from "../../lib/scoring.mjs";
 import { gwFromFpl, refreshScores } from "../../lib/fpl.mjs";
 import { sendMail, mailEnabled, predictionEmail } from "../../lib/mail.mjs";
 
@@ -74,7 +74,7 @@ function slimRows(rows) {
 async function lockedGwData(n, players, cfg) {
   const d = await db();
   const fin = await d.get(`final/${n}`);
-  if (fin) return fin;
+  if (fin) return { ...fin, rows: rankRows(fin.rows) }; // frozen points, ranked with the current tie-break rules
   const gw = await maybeRefresh(await getGw(n));
   const preds = await getPreds(n);
   return { gw, preds, rows: gwRows(gw, preds, players, cfg.points) };
@@ -203,7 +203,7 @@ function cleanGw(input, existing) {
     return {
       id, home, away, fplId: m.fplId ?? prev.fplId ?? null, kickoff: m.kickoff ?? prev.kickoff ?? null,
       h: hasScore ? Number(m.h) : null, a: hasScore ? Number(m.a) : null,
-      manual: !!m.manual, started: hasScore || !!prev.started, finished: m.finished ?? prev.finished ?? false,
+      manual: !!m.manual && hasScore, started: hasScore || !!prev.started, finished: m.finished ?? prev.finished ?? false,
     };
   });
   if (new Set(matches.map((m) => m.id)).size !== matches.length) fail(400, "The same match is listed twice");
@@ -308,6 +308,7 @@ async function admin(action, body, req) {
     case "refresh": {
       const gw = await getGw(n);
       if (!gw) fail(404, "No such GW");
+      if (body.resetManual) for (const m of gw.matches) if (m.fplId) { m.manual = false; m.h = null; m.a = null; } // hand every score back to FPL
       await refreshScores(gw);
       await d.set(`gw/${n}`, gw);
       return { ok: true, gw };

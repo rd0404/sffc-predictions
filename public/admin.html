@@ -117,7 +117,7 @@ function editor() {
     <td><input class="inp n" data-f="h" inputmode="numeric" value="${m.h ?? ""}" ${dis}></td><td><input class="inp n" data-f="a" inputmode="numeric" value="${m.a ?? ""}" ${dis}></td>
     <td><input type="checkbox" data-f="manual" ${m.manual ? "checked" : ""} ${dis}></td><td class="note">${m.kickoff ? when(m.kickoff) : m.fplId ? "" : "manual match"}${m.finished ? " · FT" : ""}</td><td>${fin ? "" : `<button class="x" data-rm="${i}">×</button>`}</td></tr>`).join("")}
   </tbody></table>
-  ${fin ? "" : `<div class="row" style="margin-top:10px"><button class="btn sm" id="addM">+ Add match</button><button class="btn sm" id="refresh">↻ Pull live scores from FPL</button><span class="note">Last pulled: ${when(g.scoresFetchedAt)}</span></div>`}</div>
+  ${fin ? "" : `<div class="row" style="margin-top:10px"><button class="btn sm" id="addM">+ Add match</button><button class="btn sm" id="refresh">↻ Pull live scores from FPL</button><button class="btn sm" id="useFpl" title="Clears every typed score and takes all scores from FPL">Use FPL scores for all matches</button><span class="note">Last pulled: ${when(g.scoresFetchedAt)}</span></div>`}</div>
 
   <h3 class="sub">Bonus questions</h3>
   <div class="card pad ed"><table><thead><tr><th style="width:38%">Question</th><th>Type</th><th>Options (for choice)</th><th>Pts</th><th>±</th><th>Answer</th><th></th></tr></thead><tbody id="qRows">
@@ -167,6 +167,9 @@ function bindEditor() {
   $("#addQ").onclick = () => { readEditor(); g.questions.push({ id: "b" + (g.questions.length + 1), text: "", type: "text", points: 1, options: [] }); render(); };
   document.querySelectorAll("[data-rq]").forEach((b) => b.onclick = () => { readEditor(); g.questions.splice(Number(b.dataset.rq), 1); render(); });
   $("#refresh").onclick = async () => { try { readEditor(); await adm("save-gw", { gw: g }); const r = await adm("refresh", { gw: g.gw }); A.edit = r.gw; await load(); render(); toast("Scores pulled from FPL"); } catch (e) { toast(e.message); } };
+  $("#useFpl").onclick = async () => {
+    if ($("#useFpl").dataset.sure !== "1") { $("#useFpl").dataset.sure = "1"; $("#useFpl").textContent = "Clear typed scores? Tap again"; return; }
+    try { readEditor(); await adm("save-gw", { gw: g }); const r = await adm("refresh", { gw: g.gw, resetManual: true }); A.edit = r.gw; await load(); render(); toast("All scores now from FPL"); } catch (e) { toast(e.message); } };
   $("#save").onclick = async () => {
     const gw = readEditor();
     if (gw.status === "open" && !gw.deadline) return toast("Set a deadline before opening");

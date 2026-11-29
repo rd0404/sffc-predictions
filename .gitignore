@@ -1,0 +1,5 @@
+node_modules/
+.netlify/
+*.local.json
+sffc-history-*.json
+sffc-predictor-backup-*.json

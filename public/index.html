@@ -110,8 +110,10 @@ function aggregate() {
   for (const g of gws) { const top = g.rows.filter((r) => r.rank === 1); top.forEach((r) => agg[r.pid] && agg[r.pid].wins++); }
   const rows = Object.values(agg);
   rows.forEach((r) => { r.T = Math.round(r.T * 100) / 100; r.J = Math.round(r.J * 100) / 100; });
-  rows.sort((a, b) => b.T - a.T || b.PP - a.PP || b.GD - a.GD || b.CW - a.CW || a.name.localeCompare(b.name));
-  rows.forEach((r, i) => { const p = rows[i - 1]; r.rank = p && p.T === r.T && p.PP === r.PP && p.GD === r.GD && p.CW === r.CW ? p.rank : i + 1; });
+  // Tie-breaks: Total → PP → GD → CW → Joker points → B1 → B2 (same order as each GW table)
+  const tie = (a, b) => b.T - a.T || b.PP - a.PP || b.GD - a.GD || b.CW - a.CW || b.J - a.J || b.b1 - a.b1 || b.b2 - a.b2;
+  rows.sort((a, b) => tie(a, b) || a.name.localeCompare(b.name));
+  rows.forEach((r, i) => { const p = rows[i - 1]; r.rank = p && tie(p, r) === 0 ? p.rank : i + 1; });
   return { gws, rows };
 }
 
@@ -352,7 +354,7 @@ function gwTable(data) {
     <td>${r.JR ? `<span class="tag ${r.JR}">${r.JR}</span> +${fmtPts(r.J)}` : '<span class="z">—</span>'}</td>
     ${qs.map((q) => `<td>${r.bonus?.[q.id] ? `<span class="ok">+${r.bonus[q.id]}</span>` : '<span class="z">0</span>'}</td>`).join("")}
     <td>${r.S ? "+" + r.S : '<span class="z">0</span>'}</td><td class="tot">${fmtPts(r.T)}</td></tr>`).join("")}
-  </tbody></table></div><div class="legend"><span><span class="tag PP">PP</span> exact score · 3</span><span><span class="tag GD">GD</span> goal difference · 1</span><span><span class="tag CW">CW</span> correct result · 0.5</span><span>Joker doubles its match · ties split on PP, then GD, then CW</span></div></div>`;
+  </tbody></table></div><div class="legend"><span><span class="tag PP">PP</span> exact score · 3</span><span><span class="tag GD">GD</span> goal difference · 1</span><span><span class="tag CW">CW</span> correct result · 0.5</span><span>Joker doubles its match · ties: PP, GD, CW, Joker, B1, B2</span></div></div>`;
 }
 function compareTable(data) {
   const g = data.gw, rows = data.rows, preds = data.preds;
@@ -436,7 +438,7 @@ function viewRules() {
   </div>
   <h2 class="sec">Ties & deadlines</h2>
   <div class="card pad note">
-    • Level on points? Compared on Perfect predictions, then Goal differences, then Correct winners. Bonus isn't used. If still level, the prize is shared.<br>
+    • Level on points? Most Perfect predictions wins, then most Goal differences, then most Correct winners, then Joker points, then B1, then B2. Still level after all that: the prize is shared.<br>
     • Predictions lock at the GW deadline and are never reopened mid-GW.<br>
     • Nobody can see anyone else's picks until the deadline — then everything is on the GW Table → Compare all.<br>
     • Scores update live from the Premier League during the GW.
