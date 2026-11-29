@@ -293,8 +293,10 @@ function bindSettings() {
 /* ---------------- data ---------------- */
 function dataView() {
   return `<h2 class="sec">Data</h2>
-  <div class="grid2"><div class="card pad"><h3 class="sub" style="margin-top:0">Import GW1–10 history</h3><p class="note">Load <b>sffc-history-gw1-10.json</b> once. It adds the 36 players and their GW1–10 predictions as finalised gameweeks, scored exactly like the old sheet.</p>
+  <div class="grid2"><div class="card pad"><h3 class="sub" style="margin-top:0">Import history (finished GWs)</h3><p class="note">For <b>sffc-history-gw1-11.json</b>: adds players and finished gameweeks as finalised, scored exactly like the old sheet. Safe to load again.</p>
     <input type="file" id="hFile" accept=".json"><div id="hOut"></div></div>
+  <div class="card pad"><h3 class="sub" style="margin-top:0">Import one GW's predictions</h3><p class="note">For a GW people predicted on the Google Form (e.g. <b>sffc-gw12-predictions.json</b>). Set the GW up from FPL first. This keeps the fixtures and live scores, and replaces that GW's questions, scenarios and all its predictions.</p>
+    <input type="file" id="gFile" accept=".json"><div id="gOut"></div></div>
   <div class="card pad"><h3 class="sub" style="margin-top:0">Storage check</h3><p class="note">Tests each way the site connects to its saved data. At least one must say OK.</p>
     <button class="btn" id="stChk">Run storage check</button><div id="stOut"></div></div>
   <div class="card pad"><h3 class="sub" style="margin-top:0">Backup</h3><p class="note">Download everything (players, GWs, predictions) as one file. Do this every few weeks.</p>
@@ -304,6 +306,7 @@ function dataView() {
 function bindData() {
   const readFile = (inp) => new Promise((res, rej) => { const f = inp.files[0]; if (!f) return rej(new Error("No file")); const r = new FileReader(); r.onload = () => { try { res(JSON.parse(r.result)); } catch { rej(new Error("Not a valid JSON file")); } }; r.readAsText(f); });
   $("#hFile").onchange = async () => { $("#hOut").innerHTML = `<p class="note">Importing…</p>`; try { const data = await readFile($("#hFile")); const r = await adm("import-history", { data }); await load(); $("#hOut").innerHTML = `<div class="msg ok">Imported ${r.gws} gameweeks and ${r.preds} predictions. ${r.players} players in total.</div>`; } catch (e) { $("#hOut").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; } };
+  $("#gFile").onchange = async () => { $("#gOut").innerHTML = `<p class="note">Importing…</p>`; try { const data = await readFile($("#gFile")); const r = await adm("import-gw-preds", { data }); await load(); $("#gOut").innerHTML = `<div class="msg ok">GW${r.gw}: imported ${r.preds} predictions${r.replaced ? ` (replaced ${r.replaced} that were there)` : ""}${r.newPlayers ? `, added ${r.newPlayers} new players` : ""}. Live scores keep coming from FPL.</div>`; } catch (e) { $("#gOut").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; } };
   $("#stChk").onclick = async () => {
     $("#stOut").innerHTML = `<p class="note">Checking…</p>`;
     try {

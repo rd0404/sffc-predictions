@@ -360,6 +360,8 @@ async function admin(action, body, req) {
     case "import-history": {
       // Loads the seed file built from the old Google Sheets: players + finished GWs with predictions.
       const data = body.data || {};
+      if (data.kind === "gw-predictions") fail(400, `This is a GW${data.gw} predictions file — use “Import one GW's predictions” instead.`);
+      if (!Array.isArray(data.gws) || !data.gws.length) fail(400, "This isn't a history file (no gameweeks in it).");
       const byId = Object.fromEntries(players.map((p) => [p.id, p]));
       for (const p of data.players || []) {
         if (!byId[p.id]) { byId[p.id] = { id: p.id, name: p.name, email: p.email || "", active: true }; players.push(byId[p.id]); }
@@ -376,6 +378,33 @@ async function admin(action, body, req) {
         gwCount++;
       }
       return { ok: true, players: players.length, gws: gwCount, preds: predCount };
+    }
+    case "import-gw-preds": {
+      // Loads one GW's predictions made elsewhere (e.g. the Google Form) into a GW set up on the site.
+      // Keeps the site's fixtures (so FPL live scores keep coming), replaces questions, scenarios and all predictions.
+      const data = body.data || {};
+      const g = Number(data.gw);
+      if (data.kind !== "gw-predictions" || !g) fail(400, "This isn't a GW predictions file");
+      let gw = await getGw(g);
+      if (gw?.status === "final") fail(400, `GW${g} is finalised — unlock it first`);
+      if (!gw) gw = { gw: g, status: "open", deadline: new Date().toISOString(), matches: (data.matches || []).map((m) => ({ ...m, h: null, a: null, manual: true })) };
+      const ids = new Set(gw.matches.map((m) => m.id));
+      const missing = (data.matches || []).filter((m) => !ids.has(m.id)).map((m) => `${m.home} v ${m.away}`);
+      if (missing.length) fail(400, `These fixtures aren't in GW${g} on the site: ${missing.join(", ")}. Load GW${g} from FPL first, or check the team codes.`);
+      const byId = Object.fromEntries(players.map((p) => [p.id, p]));
+      let added = 0;
+      for (const p of data.players || []) if (!byId[p.id]) { byId[p.id] = { id: p.id, name: p.name, email: p.email || "", active: true }; players.push(byId[p.id]); added++; }
+      if (added) await savePlayers(players);
+      gw.questions = data.questions || gw.questions || [];
+      gw.scenarios = data.scenarios || gw.scenarios || [];
+      if (gw.status === "draft") gw.status = "open";
+      gw.updatedAt = new Date().toISOString();
+      await d.set(`gw/${g}`, gw);
+      const old = await d.list(`pred/${g}/`);
+      for (const k of old) await d.del(k);
+      const preds = data.preds || {};
+      for (const [pid, pr] of Object.entries(preds)) await d.set(`pred/${g}/${pid}`, pr);
+      return { ok: true, gw: g, preds: Object.keys(preds).length, replaced: old.length, newPlayers: added };
     }
     case "export": {
       const keys = (await d.list("")).filter((k) => !k.startsWith("fail/"));
