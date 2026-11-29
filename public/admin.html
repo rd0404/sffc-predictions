@@ -139,8 +139,8 @@ function editor() {
 
   <h3 class="sub">Predictions (${Object.keys(A.preds || {}).length})</h3>
   <div class="card"><table class="t"><thead><tr><th class="name">Player</th><th>Submitted</th><th>Joker</th><th></th></tr></thead><tbody>
-  ${A.ov.players.filter((p) => p.active).map((p) => { const pr = A.preds?.[p.id]; return `<tr><td class="name">${esc(p.name)}</td><td>${pr ? when(pr.ts) + (pr.byAdmin ? " · by admin" : "") : '<span class="z">—</span>'}</td><td>${esc(pr?.joker || "")}</td>
-    <td>${fin ? "" : `<button class="btn sm" data-pe="${p.id}">${pr ? "Edit" : "Enter"}</button>${pr ? ` <button class="btn sm red" data-pd="${p.id}">Remove</button>` : ""}`}</td></tr>`; }).join("")}
+  ${A.ov.players.filter((p) => p.active).map((p) => { const pr = A.preds?.[p.id]; return `<tr><td class="name">${esc(p.name)}</td><td>${pr ? when(pr.ts) + (pr.byAdmin ? " · by admin" : "") : '<span class="z">—</span>'}</td><td>${esc(matchName(g, pr?.joker))}</td>
+    <td style="white-space:nowrap">${pr ? `<button class="btn sm gold" data-pv="${p.id}">View</button> ` : ""}${fin ? "" : `<button class="btn sm" data-pe="${p.id}">${pr ? "Edit" : "Enter"}</button>${pr ? ` <button class="btn sm red" data-pd="${p.id}">Remove</button>` : ""}`}</td></tr>`; }).join("")}
   </tbody></table></div><div id="pEdit"></div>`;
 }
 function readEditor() {
@@ -178,9 +178,50 @@ function bindEditor() {
     try { await adm("delete-gw", { gw: g.gw, force: true }); A.edit = null; await load(); render(); toast("Deleted"); } catch (e) { toast(e.message); } };
   bindPredButtons();
 }
+function matchName(g, id) { const m = (g.matches || []).find((x) => x.id === id); return m ? `${m.home} v ${m.away}` : id || ""; }
+function outcomeTag(pred, m) {
+  if (!pred || m.h == null || m.a == null || m.h === "" || m.a === "") return "";
+  const [ph, pa] = String(pred).split("-").map(Number), h = Number(m.h), a = Number(m.a);
+  if (ph === h && pa === a) return `<span class="tag PP">PP</span>`;
+  if (ph - pa === h - a) return `<span class="tag GD">GD</span>`;
+  if (Math.sign(ph - pa) === Math.sign(h - a)) return `<span class="tag CW">CW</span>`;
+  return `<span class="z">✗</span>`;
+}
+function answerOk(v, q) {
+  if (q.answer == null || q.answer === "" || v == null || v === "") return null;
+  const a = Number(q.answer), n = Number(v);
+  if (String(v).trim() !== "" && String(q.answer).trim() !== "" && Number.isFinite(a) && Number.isFinite(n)) return Math.abs(n - a) <= (Number(q.tolerance) || 0);
+  return String(v).trim().toLowerCase() === String(q.answer).trim().toLowerCase();
+}
+function predView(pid) {
+  const g = A.edit, p = A.ov.players.find((x) => x.id === pid), pr = A.preds?.[pid];
+  if (!pr) return;
+  const hasRes = g.matches.some((m) => m.h != null && m.h !== "");
+  const picks = new Set(pr.scenarios || []);
+  $("#pEdit").innerHTML = `<div class="card pad ed">
+    <div class="row"><h3 class="sub" style="margin:0">${esc(p.name)} · GW${g.gw}</h3><span class="sp"></span>
+      <span class="note">Saved ${when(pr.ts)}${pr.byAdmin ? " · entered by admin" : ""}</span></div>
+    <table style="margin-top:12px"><thead><tr><th>Match</th><th>Prediction</th>${hasRes ? "<th>Result</th><th></th>" : ""}</tr></thead><tbody>
+    ${g.matches.map((m) => { const v = pr.scores?.[m.id] || "–", jk = pr.joker === m.id;
+      return `<tr${jk ? ' style="background:var(--res-bg)"' : ""}><td><b>${esc(m.home)}</b> v <b>${esc(m.away)}</b>${jk ? ' <span class="tag" style="background:var(--gold);color:#0E1015">JOKER ×2</span>' : ""}</td>
+      <td class="cond" style="font-size:20px;font-weight:800">${esc(v)}</td>${hasRes ? `<td>${m.h != null && m.h !== "" ? `${m.h}-${m.a}` : "–"}</td><td>${outcomeTag(pr.scores?.[m.id], m)}</td>` : ""}</tr>`; }).join("")}
+    </tbody></table>
+    ${g.questions.length ? `<h3 class="sub">Bonus</h3><table><tbody>${g.questions.map((q, i) => { const v = pr.answers?.[q.id]; const ok = answerOk(v, q);
+      return `<tr><td style="width:60%"><b>B${i + 1}</b> ${esc(q.text)} <span class="note">(${q.points} pts${q.tolerance ? `, ±${q.tolerance}` : ""})</span></td><td><b>${esc(v ?? "–")}</b></td>
+      <td>${ok === null ? "" : ok ? `<span class="ok">✓ +${q.points}</span>` : `<span class="no">✗</span> <span class="note">answer ${esc(q.answer)}</span>`}</td></tr>`; }).join("")}</tbody></table>` : ""}
+    ${g.scenarios.length ? `<h3 class="sub">Scenarios picked</h3><table><tbody>${g.scenarios.filter((x) => picks.has(x.n)).map((x) =>
+      `<tr><td><b>S${x.n}</b> ${esc(x.text)}</td><td class="note">+${x.points ?? x.n}</td><td>${x.hit === true ? '<span class="ok">✓ happened</span>' : x.hit === false ? '<span class="no">✗ didn\'t</span>' : '<span class="note">waiting</span>'}</td></tr>`).join("")}</tbody></table>` : ""}
+    <div class="row" style="margin-top:14px">${g.status === "final" ? "" : `<button class="btn" id="pvEdit">Edit</button>`}<button class="btn" id="pvClose">Close</button></div></div>`;
+  $("#pEdit").scrollIntoView({ behavior: "smooth" });
+  $("#pvClose").onclick = () => $("#pEdit").innerHTML = "";
+  const e = $("#pvEdit"); if (e) e.onclick = () => predEditor(pid);
+}
 function bindPredButtons() {
   const g = A.edit;
-  document.querySelectorAll("[data-pd]").forEach((b) => b.onclick = async () => { try { await adm("delete-pred", { gw: g.gw, pid: b.dataset.pd }); A.preds = (await adm("preds", { gw: g.gw })).preds; await load(); render(); } catch (e) { toast(e.message); } });
+  document.querySelectorAll("[data-pv]").forEach((b) => b.onclick = () => predView(b.dataset.pv));
+  document.querySelectorAll("[data-pd]").forEach((b) => b.onclick = async () => {
+    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Sure? Tap again"; setTimeout(() => { if (b.isConnected) { b.dataset.sure = ""; b.textContent = "Remove"; } }, 4000); return; }
+    try { await adm("delete-pred", { gw: g.gw, pid: b.dataset.pd }); A.preds = (await adm("preds", { gw: g.gw })).preds; await load(); render(); } catch (e) { toast(e.message); } });
   document.querySelectorAll("[data-pe]").forEach((b) => b.onclick = () => predEditor(b.dataset.pe));
 }
 function predEditor(pid) {
@@ -254,6 +295,8 @@ function dataView() {
   return `<h2 class="sec">Data</h2>
   <div class="grid2"><div class="card pad"><h3 class="sub" style="margin-top:0">Import GW1–10 history</h3><p class="note">Load <b>sffc-history-gw1-10.json</b> once. It adds the 36 players and their GW1–10 predictions as finalised gameweeks, scored exactly like the old sheet.</p>
     <input type="file" id="hFile" accept=".json"><div id="hOut"></div></div>
+  <div class="card pad"><h3 class="sub" style="margin-top:0">Storage check</h3><p class="note">Tests each way the site connects to its saved data. At least one must say OK.</p>
+    <button class="btn" id="stChk">Run storage check</button><div id="stOut"></div></div>
   <div class="card pad"><h3 class="sub" style="margin-top:0">Backup</h3><p class="note">Download everything (players, GWs, predictions) as one file. Do this every few weeks.</p>
     <button class="btn gold" id="exp">Download backup</button>
     <h3 class="sub">Restore</h3><p class="note">Writes every record in a backup file back to the site.</p><input type="file" id="rFile" accept=".json"><div id="rOut"></div></div></div>`;
@@ -261,6 +304,15 @@ function dataView() {
 function bindData() {
   const readFile = (inp) => new Promise((res, rej) => { const f = inp.files[0]; if (!f) return rej(new Error("No file")); const r = new FileReader(); r.onload = () => { try { res(JSON.parse(r.result)); } catch { rej(new Error("Not a valid JSON file")); } }; r.readAsText(f); });
   $("#hFile").onchange = async () => { $("#hOut").innerHTML = `<p class="note">Importing…</p>`; try { const data = await readFile($("#hFile")); const r = await adm("import-history", { data }); await load(); $("#hOut").innerHTML = `<div class="msg ok">Imported ${r.gws} gameweeks and ${r.preds} predictions. ${r.players} players in total.</div>`; } catch (e) { $("#hOut").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; } };
+  $("#stChk").onclick = async () => {
+    $("#stOut").innerHTML = `<p class="note">Checking…</p>`;
+    try {
+      const r = await adm("storage-check");
+      if (r.mode) { $("#stOut").innerHTML = `<div class="msg ok">${esc(r.mode)}: OK</div>`; return; }
+      $("#stOut").innerHTML = `<div class="msg ${r.ok ? "ok" : "err"}">${r.connections.map((c) => `${c.ok ? "✅" : "❌"} <b>${esc(c.name)}</b>${c.ok ? " OK" : " — " + esc(c.error || "failed")}`).join("<br>")}
+        ${r.tokenSet ? "" : `<br><span class="note">Backup token not set (NETLIFY_SITE_ID + NETLIFY_BLOBS_TOKEN). Recommended, see README.</span>`}</div>`;
+    } catch (e) { $("#stOut").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  };
   $("#exp").onclick = async () => { try { const r = await adm("export"); const blob = new Blob([JSON.stringify(r)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `sffc-predictor-backup-${r.exportedAt.slice(0, 10)}.json`; a.click(); } catch (e) { toast(e.message); } };
   $("#rFile").onchange = async () => { try { const data = await readFile($("#rFile")); const r = await adm("restore", { data }); await load(); $("#rOut").innerHTML = `<div class="msg ok">Restored ${r.keys} records.</div>`; } catch (e) { $("#rOut").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; } };
 }

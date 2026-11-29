@@ -1,6 +1,6 @@
 // SFFC Predictor — one function serves the whole API at /api/*
 import crypto from "node:crypto";
-import { db, getConfig, getPlayers, listGwNumbers, getGw, getPreds, slug } from "../../lib/store.mjs";
+import { db, getConfig, getPlayers, listGwNumbers, getGw, getPreds, slug, probeStorage, isStorageError } from "../../lib/store.mjs";
 import { gwRows, parseScore } from "../../lib/scoring.mjs";
 import { gwFromFpl, refreshScores } from "../../lib/fpl.mjs";
 import { sendMail, mailEnabled, predictionEmail } from "../../lib/mail.mjs";
@@ -228,12 +228,15 @@ function cleanGw(input, existing) {
 
 async function admin(action, body, req) {
   checkAdmin(req);
+  if (action === "storage-check") return await probeStorage();
   const d = await db();
   const cfg = await getConfig();
   const players = await getPlayers();
   const n = Number(body.gw);
 
   switch (action) {
+    case "storage-check":
+      return await probeStorage();
     case "overview": {
       const nums = await listGwNumbers();
       const gws = await Promise.all(nums.map(getGw));
@@ -421,6 +424,7 @@ export default async (req) => {
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.message }, e.status);
     console.error(e);
+    if (isStorageError(e)) return json({ storageDown: true, error: "Saved data can't be reached right now (storage problem). Nothing is lost — try again in a minute. Admin: open Admin → Data → Storage check." }, 503);
     return json({ error: "Server error: " + e.message }, 500);
   }
 };
