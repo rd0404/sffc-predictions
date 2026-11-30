@@ -409,15 +409,17 @@ async function viewStats() {
   await loadTables();
   const { rows } = aggregate();
   const pts = S.state.config.points || { pp: 3, gd: 1, cw: 0.5 };
-  const mk = (title, sub, cols, key, list) => {
-    const sorted = list.slice().sort((a, b) => b[key] - a[key] || a.name.localeCompare(b.name));
-    sorted.forEach((r, i) => r._rk = i && sorted[i - 1][key] === r[key] ? sorted[i - 1]._rk : i + 1);
+  // order: list of fields to rank by (highest first); the table still shows "key" as Pts
+  const mk = (title, sub, cols, key, list, order = [key]) => {
+    const cmp = (a, b) => { for (const f of order) { const d = (b[f] || 0) - (a[f] || 0); if (d) return d; } return 0; };
+    const sorted = list.slice().sort((a, b) => cmp(a, b) || a.name.localeCompare(b.name));
+    sorted.forEach((r, i) => r._rk = i && cmp(sorted[i - 1], r) === 0 ? sorted[i - 1]._rk : i + 1);
     return `<div><h3 class="sub">${title}</h3><p class="note" style="margin:-4px 0 8px">${sub}</p><div class="card"><div class="scroll" style="max-height:420px"><table class="t"><thead><tr><th>#</th><th class="name">Player</th>${cols.map((c) => `<th>${c[0]}</th>`).join("")}<th>Pts</th></tr></thead><tbody>
     ${sorted.map((r) => `<tr class="${meCls(r.pid)} ${r._rk <= 3 ? "r" + r._rk : ""}"><td class="rk">${r._rk}</td><td class="name">${esc(r.name)}</td>${cols.map((c) => `<td>${r[c[1]]}</td>`).join("")}<td class="tot">${fmtPts(r[key])}</td></tr>`).join("")}</tbody></table></div></div></div>`;
   };
   rows.forEach((r) => { r.predPts = r.PP * pts.pp + r.GD * pts.gd + r.CW * pts.cw; });
   return `<div class="row" style="margin:20px 0 0">${phaseSeg()}</div>` + (rows.length ? `<div class="grid2">
-    ${mk("Prediction table", "Score predictions only — no Joker, bonus or scenarios", [["PP", "PP"], ["GD", "GD"], ["CW", "CW"]], "predPts", rows)}
+    ${mk("Prediction table", "Ranked by most perfect predictions, then GD, then CW — Joker, bonus and scenarios not included", [["PP", "PP"], ["GD", "GD"], ["CW", "CW"]], "predPts", rows, ["PP", "GD", "CW"])}
     ${mk("Joker table", "Points from the Joker match", [["PP", "JPP"], ["GD", "JGD"], ["CW", "JCW"]], "J", rows)}
     ${mk("Bonus table", "Bonus question points", [["B1", "b1"], ["B2", "b2"]], "B", rows)}
     ${mk("Scenario table", "Scenario points (and how many came off)", [["Hits", "SC"]], "S", rows)}

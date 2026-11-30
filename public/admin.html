@@ -16,6 +16,19 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
   .ed table{width:100%;border-collapse:collapse}
+  /* every admin table scrolls sideways inside its card instead of squashing or pushing the page wide */
+  .hscroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;scrollbar-width:thin}
+  .hscroll::-webkit-scrollbar{height:6px}.hscroll::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
+  .ed table:has(#mRows){min-width:600px}
+  .ed table:has(#qRows){min-width:920px}
+  .ed table:has(#sRows){min-width:620px}
+  .ed table:has(#phRows){min-width:420px}
+  table.t.gwlist{min-width:560px}
+  table.t.plist{min-width:520px}
+  .ed table.players{min-width:760px}
+  .card{max-width:100%}
+  html,body{overflow-x:hidden}
+  @media (max-width:640px){ .brand h1{white-space:normal;font-size:19px;line-height:1.05} .top{gap:8px} }
   .ed td,.ed th{padding:6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
   .ed th{font:700 12px Inter;color:var(--mute);text-transform:uppercase;letter-spacing:.6px}
   .ed input.inp,.ed select.sel,.ed textarea.inp{width:100%;padding:7px 9px}
@@ -79,7 +92,7 @@ function gwList() {
   <div class="card pad"><div class="row"><label class="lab" style="margin:0">Set up GW</label><input class="inp n" id="newGw" type="number" min="1" max="38" value="${next}" style="width:80px">
     <button class="btn gold" id="fplImp">Load fixtures + deadline from FPL</button><button class="btn" id="blank">Start blank</button></div>
     <p class="note">FPL fills the 10 matches and the official deadline, and keeps live scores coming in. Add the bonus questions and scenarios, then set the status to <b>Open</b>.</p></div>
-  <div class="card"><table class="t"><thead><tr><th>GW</th><th>Status</th><th>Deadline</th><th>Matches</th><th>Predictions</th><th></th></tr></thead><tbody>
+  <div class="card"><table class="t gwlist"><thead><tr><th>GW</th><th>Status</th><th>Deadline</th><th>Matches</th><th>Predictions</th><th></th></tr></thead><tbody>
   ${gws.map((g) => `<tr><td class="cond" style="font-size:18px;font-weight:800">GW${g.gw}</td><td><span class="badge ${g.status}">${g.status}${g.imported ? " · imported" : ""}</span></td><td>${when(g.deadline)}</td><td>${g.matches?.length || 0}</td><td>${A.ov.counts[g.gw] || 0}</td><td><button class="btn sm" data-edit="${g.gw}">Open</button></td></tr>`).join("") || `<tr><td colspan="6" class="note">No gameweeks yet</td></tr>`}
   </tbody></table></div>`;
 }
@@ -138,7 +151,7 @@ function editor() {
   ${fin ? "" : `<div class="savebar"><button class="btn gold big" id="save">Save GW${g.gw}</button><button class="btn red sm" id="del">Delete GW</button></div>`}
 
   <h3 class="sub">Predictions (${Object.keys(A.preds || {}).length})</h3>
-  <div class="card"><table class="t"><thead><tr><th class="name">Player</th><th>Submitted</th><th>Joker</th><th></th></tr></thead><tbody>
+  <div class="card"><table class="t plist"><thead><tr><th class="name">Player</th><th>Submitted</th><th>Joker</th><th></th></tr></thead><tbody>
   ${A.ov.players.filter((p) => p.active).map((p) => { const pr = A.preds?.[p.id]; return `<tr><td class="name">${esc(p.name)}</td><td>${pr ? when(pr.ts) + (pr.byAdmin ? " · by admin" : "") : '<span class="z">—</span>'}</td><td>${esc(matchName(g, pr?.joker))}</td>
     <td style="white-space:nowrap">${pr ? `<button class="btn sm gold" data-pv="${p.id}">View</button> ` : ""}${fin ? "" : `<button class="btn sm" data-pe="${p.id}">${pr ? "Edit" : "Enter"}</button>${pr ? ` <button class="btn sm red" data-pd="${p.id}">Remove</button>` : ""}`}</td></tr>`; }).join("")}
   </tbody></table></div><div id="pEdit"></div>`;
@@ -215,6 +228,7 @@ function predView(pid) {
     ${g.scenarios.length ? `<h3 class="sub">Scenarios picked</h3><table><tbody>${g.scenarios.filter((x) => picks.has(x.n)).map((x) =>
       `<tr><td><b>S${x.n}</b> ${esc(x.text)}</td><td class="note">+${x.points ?? x.n}</td><td>${x.hit === true ? '<span class="ok">✓ happened</span>' : x.hit === false ? '<span class="no">✗ didn\'t</span>' : '<span class="note">waiting</span>'}</td></tr>`).join("")}</tbody></table>` : ""}
     <div class="row" style="margin-top:14px">${g.status === "final" ? "" : `<button class="btn" id="pvEdit">Edit</button>`}<button class="btn" id="pvClose">Close</button></div></div>`;
+  wrapTables();
   $("#pEdit").scrollIntoView({ behavior: "smooth" });
   $("#pvClose").onclick = () => $("#pEdit").innerHTML = "";
   const e = $("#pvEdit"); if (e) e.onclick = () => predEditor(pid);
@@ -234,6 +248,7 @@ function predEditor(pid) {
   ${g.questions.map((q) => `<label class="lab" style="margin-top:10px">${esc(q.text)}</label><input class="inp" data-pa="${q.id}" value="${esc(pr.answers?.[q.id] ?? "")}" style="max-width:320px">`).join("")}
   <label class="lab" style="margin-top:10px">Scenarios</label>${g.scenarios.map((s) => `<label style="display:block;margin:4px 0"><input type="checkbox" data-pc="${s.n}" ${(pr.scenarios || []).includes(s.n) ? "checked" : ""}> S${s.n} ${esc(s.text)}</label>`).join("")}
   <div class="row" style="margin-top:12px"><button class="btn gold" id="pSave">Save for ${esc(p.name)}</button><button class="btn" id="pCancel">Cancel</button></div></div>`;
+  wrapTables();
   $("#pEdit").scrollIntoView({ behavior: "smooth" });
   $("#pCancel").onclick = () => $("#pEdit").innerHTML = "";
   $("#pSave").onclick = async () => {
@@ -252,7 +267,7 @@ function playersView() {
   ${A.ov.config.requirePasskey ? "" : `<div class="msg info">Passkeys are off (Settings), so players just pick their name. You only need passkeys if you switch them on.</div>`}
   <div class="card pad"><div class="row"><button class="btn gold" id="pinsMissing">Issue passkeys to everyone without one</button>
     <span class="note">${A.ov.mail ? "Email is on: players can also tap “Email me my passkey” on the Predict page." : "Email is off: send each player their passkey yourself (WhatsApp DM)."}</span></div><div id="pinOut"></div></div>
-  <div class="card pad ed"><table><thead><tr><th>Name (as shown)</th><th>Email</th><th>Active</th><th>Passkey</th><th></th></tr></thead><tbody>
+  <div class="card pad ed"><table class="players"><thead><tr><th>Name (as shown)</th><th>Email</th><th>Active</th><th>Passkey</th><th></th></tr></thead><tbody>
   ${ps.map((p) => `<tr data-id="${p.id}"><td><input class="inp" data-f="name" value="${esc(p.name)}"></td><td><input class="inp" data-f="email" value="${esc(p.email || "")}"></td><td><input type="checkbox" data-f="active" ${p.active ? "checked" : ""}></td>
     <td>${p.hasPin ? '<span class="ok">set</span>' : '<span class="z">none</span>'}</td><td style="white-space:nowrap"><button class="btn sm" data-sv="${p.id}">Save</button> <button class="btn sm" data-pin="${p.id}">New passkey</button></td></tr>`).join("")}
   <tr><td><input class="inp" id="nName" placeholder="New player, e.g. Rohit D"></td><td><input class="inp" id="nEmail" placeholder="email (optional)"></td><td></td><td></td><td><button class="btn sm gold" id="nAdd">Add</button></td></tr>
@@ -329,6 +344,14 @@ async function render() {
   document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("on", a.dataset.v === A.view));
   const V = { gws: [() => (A.edit ? editor() : gwList()), () => (A.edit ? bindEditor() : bindGwList())], players: [playersView, bindPlayers], settings: [settingsView, bindSettings], data: [dataView, bindData] }[A.view];
   $("#main").innerHTML = V[0](); V[1]();
+  wrapTables();
+}
+function wrapTables() {
+  document.querySelectorAll("#main table").forEach((t) => {
+    if (t.parentElement.classList.contains("hscroll")) return;
+    const w = document.createElement("div"); w.className = "hscroll";
+    t.parentNode.insertBefore(w, t); w.appendChild(t);
+  });
 }
 document.querySelectorAll("#tabs a").forEach((a) => a.onclick = () => { A.view = a.dataset.v; render(); });
 (async () => { if (KEY) { try { await load(); } catch { KEY = ""; } } render(); })();
