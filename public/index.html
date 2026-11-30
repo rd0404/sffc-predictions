@@ -13,6 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<script src="scrollcue.js"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="logo.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -470,6 +471,7 @@ async function render() {
     return;
   }
   stickyFix();
+  if (window.enhanceScroll) enhanceScroll(document.getElementById("main"));
   if (S.view === "home") { const cur = S.state.current && S.gw[S.state.current]; if (cur && !cur.locked) startCountdown("cd", cur.gw.deadline, () => { S.gw = {}; loadState().then(render); }); }
   if (S.view === "predict") { if (!S.session) bindLogin(); else bindPredict(); }
   if (S.view === "gw") {

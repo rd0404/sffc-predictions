@@ -12,13 +12,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<script src="scrollcue.js"></script>
 <link rel="icon" href="logo.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
   .ed table{width:100%;border-collapse:collapse}
   /* every admin table scrolls sideways inside its card instead of squashing or pushing the page wide */
-  .hscroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;scrollbar-width:thin}
-  .hscroll::-webkit-scrollbar{height:6px}.hscroll::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
+  .hscroll{overflow-x:auto;max-width:100%}
   .ed table:has(#mRows){min-width:600px}
   .ed table:has(#qRows){min-width:920px}
   .ed table:has(#sRows){min-width:620px}
@@ -352,6 +352,7 @@ function wrapTables() {
     const w = document.createElement("div"); w.className = "hscroll";
     t.parentNode.insertBefore(w, t); w.appendChild(t);
   });
+  if (window.enhanceScroll) enhanceScroll(document.getElementById("main"));
 }
 document.querySelectorAll("#tabs a").forEach((a) => a.onclick = () => { A.view = a.dataset.v; render(); });
 (async () => { if (KEY) { try { await load(); } catch { KEY = ""; } } render(); })();
