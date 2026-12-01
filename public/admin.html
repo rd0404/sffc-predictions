@@ -117,7 +117,7 @@ function editor() {
   const g = A.edit, fin = g.status === "final";
   const dis = fin ? "disabled" : "";
   return `<div class="row" style="margin-top:20px"><button class="btn sm" id="back">← All GWs</button><span class="pill gw">GW${g.gw}</span><span class="badge ${g.status}">${g.status}</span><span class="sp"></span>
-    ${fin ? `<button class="btn red sm" id="unlock">Unlock to edit</button>` : `<button class="btn purple sm" id="final">Finalise GW (lock scores)</button>`}</div>
+    <button class="btn sm" id="gwXlsx">📥 Excel</button>${fin ? `<button class="btn red sm" id="unlock">Unlock to edit</button>` : `<button class="btn purple sm" id="final">Finalise GW (lock scores)</button>`}</div>
   ${fin ? `<div class="msg info">This GW is finalised: its points are frozen and won't change even if FPL data changes. Unlock only to correct a mistake, then finalise again.</div>` : ""}
   <div class="card pad ed" style="margin-top:14px"><div class="k">
     <div><label class="lab">Status</label><select class="sel" id="eStatus" ${dis}><option value="draft" ${g.status === "draft" ? "selected" : ""}>Draft (hidden)</option><option value="open" ${g.status === "open" ? "selected" : ""}>Open (published)</option>${fin ? `<option selected>final</option>` : ""}</select></div>
@@ -138,9 +138,9 @@ function editor() {
     <td><select class="sel" data-f="type" ${dis}>${[["number", "Number"], ["text", "Text"], ["choice", "Choice"], ["match", "A match"]].map(([v, l]) => `<option value="${v}" ${q.type === v ? "selected" : ""}>${l}</option>`).join("")}</select></td>
     <td><textarea class="inp" rows="2" data-f="options" placeholder="One per line" ${dis}>${esc((q.options || []).join("\n"))}</textarea></td>
     <td><input class="inp n" data-f="points" value="${q.points ?? ""}" ${dis}></td><td><input class="inp n" data-f="tolerance" value="${q.tolerance ?? ""}" placeholder="0" ${dis}></td>
-    <td><input class="inp" data-f="answer" value="${esc(q.answer ?? "")}" placeholder="after GW" ${dis}></td><td>${fin ? "" : `<button class="x" data-rq="${i}">×</button>`}</td></tr>`).join("")}
+    <td><input class="inp" data-f="answer" value="${esc(q.answer ?? "")}" placeholder="after GW, e.g. 3 or LIV, ARS" ${dis}></td><td>${fin ? "" : `<button class="x" data-rq="${i}">×</button>`}</td></tr>`).join("")}
   </tbody></table>${fin ? "" : `<button class="btn sm" id="addQ" style="margin-top:10px">+ Add question</button>`}
-  <p class="note">“A match” gives players the GW's fixtures to pick from — type the answer as e.g. <b>HUL v BRE</b>. Number answers count if within ± of the actual.</p></div>
+  <p class="note">“A match” gives players the GW's fixtures to pick from — type the answer as e.g. <b>HUL v BRE</b>. Number answers count if within ± of the actual. <b>More than one right answer?</b> Separate them with commas, e.g. <b>LIV, ARS</b> or <b>3, 4</b>; any of them counts.</p></div>
 
   <h3 class="sub">Scenarios</h3>
   <div class="card pad ed"><table><thead><tr><th>#</th><th style="width:60%">Scenario</th><th>Points</th><th>Happened?</th></tr></thead><tbody id="sRows">
@@ -170,6 +170,8 @@ function readEditor() {
 function bindEditor() {
   const g = A.edit;
   $("#back").onclick = () => { A.edit = null; render(); };
+  $("#gwXlsx").onclick = async () => { try { const r = await adm("gw-xlsx", { gw: g.gw }); const bin = atob(r.base64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([u], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); a.download = r.filename; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { toast(e.message); } };
   const un = $("#unlock"); if (un) un.onclick = async () => { try { await adm("unlock", { gw: g.gw }); await load(); await openGw(g.gw); toast("Unlocked"); } catch (e) { toast(e.message); } };
   const fi = $("#final"); if (fi) fi.onclick = async () => {
     try { await adm("save-gw", { gw: readEditor() }); const r = await adm("finalize", { gw: g.gw }); await load(); await openGw(g.gw); toast(`GW${g.gw} finalised · winner ${r.rows[0]?.name || "—"}`); } catch (e) { toast(e.message); } };
@@ -204,10 +206,13 @@ function outcomeTag(pred, m) {
   return `<span class="z">✗</span>`;
 }
 function answerOk(v, q) {
-  if (q.answer == null || q.answer === "" || v == null || v === "") return null;
-  const a = Number(q.answer), n = Number(v);
-  if (String(v).trim() !== "" && String(q.answer).trim() !== "" && Number.isFinite(a) && Number.isFinite(n)) return Math.abs(n - a) <= (Number(q.tolerance) || 0);
-  return String(v).trim().toLowerCase() === String(q.answer).trim().toLowerCase();
+  if (q.answer == null || String(q.answer).trim() === "" || v == null || String(v).trim() === "") return null;
+  const n = Number(String(v).trim()), tol = Number(q.tolerance) || 0, vs = String(v).trim().toLowerCase();
+  return String(q.answer).split(",").map((x) => x.trim()).filter(Boolean).some((ans) => {
+    const a = Number(ans);
+    if (String(v).trim() !== "" && Number.isFinite(a) && Number.isFinite(n)) return Math.abs(n - a) <= tol;
+    return vs === ans.toLowerCase();
+  });
 }
 function predView(pid) {
   const g = A.edit, p = A.ov.players.find((x) => x.id === pid), pr = A.preds?.[pid];
@@ -315,9 +320,15 @@ function dataView() {
     <input type="file" id="hFile" accept=".json"><div id="hOut"></div></div>
   <div class="card pad"><h3 class="sub" style="margin-top:0">Import one GW's predictions</h3><p class="note">For a GW people predicted on the Google Form (e.g. <b>sffc-gw12-predictions.json</b>). Set the GW up from FPL first. This keeps the fixtures and live scores, and replaces that GW's questions, scenarios and all its predictions.</p>
     <input type="file" id="gFile" accept=".json"><div id="gOut"></div></div>
+  <div class="card pad"><h3 class="sub" style="margin-top:0">Automatic backups</h3>
+    <p class="note">The site saves a full copy of all data every day (last 14 kept), and emails you each GW's picks as Excel plus a full backup file as soon as its deadline passes.</p>
+    <div id="bkInfo" class="note"></div>
+    <div class="row" style="margin:10px 0"><button class="btn sm gold" id="bkNow">Back up now</button>
+      <input class="inp n" id="bkGw" type="number" min="1" max="38" placeholder="GW" style="width:74px"><button class="btn sm" id="bkMail">Email that GW's picks now</button><button class="btn sm" id="bkXlsx">Download its Excel</button></div>
+    <div id="bkList"></div></div>
   <div class="card pad"><h3 class="sub" style="margin-top:0">Storage check</h3><p class="note">Tests each way the site connects to its saved data. At least one must say OK.</p>
     <button class="btn" id="stChk">Run storage check</button><div id="stOut"></div></div>
-  <div class="card pad"><h3 class="sub" style="margin-top:0">Backup</h3><p class="note">Download everything (players, GWs, predictions) as one file. Do this every few weeks.</p>
+  <div class="card pad"><h3 class="sub" style="margin-top:0">Download everything now</h3><p class="note">One file with all players, GWs and predictions, saved to this device.</p>
     <button class="btn gold" id="exp">Download backup</button>
     <h3 class="sub">Restore</h3><p class="note">Writes every record in a backup file back to the site.</p><input type="file" id="rFile" accept=".json"><div id="rOut"></div></div></div>`;
 }
@@ -325,6 +336,26 @@ function bindData() {
   const readFile = (inp) => new Promise((res, rej) => { const f = inp.files[0]; if (!f) return rej(new Error("No file")); const r = new FileReader(); r.onload = () => { try { res(JSON.parse(r.result)); } catch { rej(new Error("Not a valid JSON file")); } }; r.readAsText(f); });
   $("#hFile").onchange = async () => { $("#hOut").innerHTML = `<p class="note">Importing…</p>`; try { const data = await readFile($("#hFile")); const r = await adm("import-history", { data }); await load(); $("#hOut").innerHTML = `<div class="msg ok">Imported ${r.gws} gameweeks and ${r.preds} predictions. ${r.players} players in total.</div>`; } catch (e) { $("#hOut").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; } };
   $("#gFile").onchange = async () => { $("#gOut").innerHTML = `<p class="note">Importing…</p>`; try { const data = await readFile($("#gFile")); const r = await adm("import-gw-preds", { data }); await load(); $("#gOut").innerHTML = `<div class="msg ok">GW${r.gw}: imported ${r.preds} predictions${r.replaced ? ` (replaced ${r.replaced} that were there)` : ""}${r.newPlayers ? `, added ${r.newPlayers} new players` : ""}. Live scores keep coming from FPL.</div>`; } catch (e) { $("#gOut").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; } };
+  const dl = (name, blob) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); };
+  const fmtKey = (k) => { const m = /backup\/(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)/.exec(k); return m ? when(`${m[1]}T${m[2]}:${m[3]}:00Z`) : k; };
+  async function loadBackups() {
+    try {
+      const r = await adm("backups");
+      $("#bkInfo").innerHTML = r.mail ? `Deadline emails go to <b>${esc(r.mailTo.join(", "))}</b>.` : `<span class="no">Email isn't set up, so deadline emails are off.</span>`;
+      $("#bkList").innerHTML = r.snapshots.length ? `<table class="t" style="min-width:420px"><thead><tr><th class="name">Saved</th><th></th></tr></thead><tbody>${r.snapshots.map((k) =>
+        `<tr><td class="name">${fmtKey(k)}</td><td style="white-space:nowrap"><button class="btn sm" data-bkdl="${esc(k)}">Download</button> <button class="btn sm red" data-bkrs="${esc(k)}">Restore</button></td></tr>`).join("")}</tbody></table>` : `<p class="note">No snapshots yet. The first is made within 15 minutes of this update going live.</p>`;
+      wrapTables();
+      document.querySelectorAll("[data-bkdl]").forEach((b) => b.onclick = async () => { try { const snap = await adm("backup-get", { key: b.dataset.bkdl }); dl(`sffc-predictor-${b.dataset.bkdl.slice(7, 17)}.json`, new Blob([JSON.stringify(snap)], { type: "application/json" })); } catch (e) { toast(e.message); } });
+      document.querySelectorAll("[data-bkrs]").forEach((b) => b.onclick = async () => {
+        if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Overwrite live data? Tap again"; return; }
+        try { const r2 = await adm("backup-restore", { key: b.dataset.bkrs }); await load(); toast(`Restored ${r2.keys} records`); loadBackups(); } catch (e) { toast(e.message); } });
+    } catch (e) { $("#bkList").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  }
+  loadBackups();
+  $("#bkNow").onclick = async () => { try { const r = await adm("backup-now"); toast(`Saved ${r.records} records`); loadBackups(); } catch (e) { toast(e.message); } };
+  $("#bkMail").onclick = async () => { const gw = Number($("#bkGw").value); if (!gw) return toast("Type a GW number"); try { const r = await adm("mail-backup", { gw }); toast(`GW${gw}: ${r.count} picks emailed to ${r.to.join(", ")}`); loadBackups(); } catch (e) { toast(e.message); } };
+  $("#bkXlsx").onclick = async () => { const gw = Number($("#bkGw").value); if (!gw) return toast("Type a GW number"); try { const r = await adm("gw-xlsx", { gw }); const bin = atob(r.base64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    dl(r.filename, new Blob([u], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); } catch (e) { toast(e.message); } };
   $("#stChk").onclick = async () => {
     $("#stOut").innerHTML = `<p class="note">Checking…</p>`;
     try {

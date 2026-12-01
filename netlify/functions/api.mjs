@@ -4,6 +4,7 @@ import { db, getConfig, getPlayers, listGwNumbers, getGw, getPreds, slug, probeS
 import { gwRows, parseScore, rankRows } from "../../lib/scoring.mjs";
 import { gwFromFpl, refreshScores } from "../../lib/fpl.mjs";
 import { sendMail, mailEnabled, predictionEmail } from "../../lib/mail.mjs";
+import { exportAll, listSnapshots, takeSnapshot, getSnapshot, mailGwBackup, gwWorkbook, adminRecipients } from "../../lib/backup.mjs";
 
 export const config = { path: "/api/*" };
 
@@ -407,11 +408,33 @@ async function admin(action, body, req) {
       for (const [pid, pr] of Object.entries(preds)) await d.set(`pred/${g}/${pid}`, pr);
       return { ok: true, gw: g, preds: Object.keys(preds).length, replaced: old.length, newPlayers: added };
     }
-    case "export": {
-      const keys = (await d.list("")).filter((k) => !k.startsWith("fail/"));
-      const out = {};
-      await Promise.all(keys.map(async (k) => { out[k] = await d.get(k); }));
-      return { exportedAt: new Date().toISOString(), data: out };
+    case "export":
+      return await exportAll();
+    case "backups": {
+      const keys = await listSnapshots();
+      return { snapshots: keys, mailTo: adminRecipients(), mail: mailEnabled() };
+    }
+    case "backup-now":
+      return { ok: true, ...(await takeSnapshot("manual")) };
+    case "backup-get":
+      return await getSnapshot(body.key);
+    case "backup-restore": {
+      const snap = await getSnapshot(body.key);
+      if (!snap?.data) fail(404, "Backup not found");
+      await takeSnapshot("before restore"); // so a restore can itself be undone
+      for (const [k, v] of Object.entries(snap.data)) await d.set(k, v);
+      return { ok: true, keys: Object.keys(snap.data).length };
+    }
+    case "mail-backup": {
+      const gw = await getGw(n);
+      if (!gw) fail(404, "No such GW");
+      return { ok: true, ...(await mailGwBackup(gw, "sent from admin")) };
+    }
+    case "gw-xlsx": {
+      const gw = await getGw(n);
+      if (!gw) fail(404, "No such GW");
+      const { buffer } = await gwWorkbook(gw);
+      return { filename: `GW${n}-picks.xlsx`, base64: buffer.toString("base64") };
     }
     case "restore": {
       const data = body.data?.data || body.data || {};

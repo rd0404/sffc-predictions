@@ -62,7 +62,7 @@ function toast(t) { const d = document.createElement("div"); d.className = "toas
 const matchLabel = (m) => `${m.home} v ${m.away}`;
 
 /* ============ state ============ */
-const S = { state: null, tables: null, gw: {}, session: ls.get("sffc_session"), view: "home", gwSel: null, gwMode: "table", phase: "season", tableMode: "totals", timers: [] };
+const S = { state: null, tables: null, gw: {}, session: ls.get("sffc_session"), view: "home", gwSel: null, gwMode: "table", phase: "season", tableMode: "totals", timers: [], statSort: {}, share: null };
 
 async function loadState() { S.state = await api("state"); }
 async function loadTables(force) { if (!S.tables || force) S.tables = await api("tables"); return S.tables; }
@@ -239,7 +239,7 @@ async function viewPredict() {
   const picks = S.state.config.scenarioPicks || 3;
   return `
   <div class="row" style="margin-top:20px"><span class="pill gw">GW${g.gw}</span><span class="pill">Deadline <b>${when(g.deadline)}</b></span>
-    ${submittedAt ? `<span class="pill"><span class="dot"></span>Saved ${when(submittedAt)}</span>` : `<span class="pill">Not submitted yet</span>`}</div>
+    <span id="savedPill">${submittedAt ? `<span class="pill"><span class="dot"></span>Saved ${when(submittedAt)}</span>` : `<span class="pill">Not submitted yet</span>`}</span></div>
   ${elsewhere ? `<div class="msg info">You already submitted GW${g.gw} at ${when(submittedAt)} from another phone. Your picks aren't shown here so nobody else can peek at them. Submitting again replaces them.</div>` : ""}
   ${countdownHTML("cd")}
   ${g.note ? `<div class="msg info">${esc(g.note)}</div>` : ""}
@@ -249,7 +249,7 @@ async function viewPredict() {
   ${g.scenarios.length ? `<h3 class="sub">Scenarios <span class="note" style="text-transform:none;letter-spacing:0">— pick ${picks}. Scenario points are earned only if it happens.</span></h3>
   <div class="card" id="scnList">${g.scenarios.map((s) => `<div class="scn ${D.scenarios.has(s.n) ? "on" : ""}" data-n="${s.n}"><div class="bx">${D.scenarios.has(s.n) ? "✓" : ""}</div><div class="tx">${esc(s.text)}</div><div class="pv">+${s.points ?? s.n}</div></div>`).join("")}</div>` : ""}
   <div id="pMsg"></div>
-  <div class="savebar"><button class="btn gold big" id="pSave">${submittedAt ? "Update prediction" : "Submit prediction"}</button><span class="note" id="pStatus"></span></div>`;
+  <div class="savebar"><button class="btn gold big" id="pSave">${submittedAt ? "Update prediction" : "Submit prediction"}</button><span class="note" id="pStatus">${submittedAt ? `Last saved ${when(submittedAt)}` : ""}</span></div>`;
 }
 function stepper(id, side, v) {
   return `<div class="step"><button data-m="${id}" data-s="${side}" data-d="-1">−</button><input data-m="${id}" data-s="${side}" inputmode="numeric" maxlength="2" value="${v ?? ""}" placeholder="–" class="${v == null ? "blank" : ""}"><button data-m="${id}" data-s="${side}" data-d="1">+</button></div>`;
@@ -319,9 +319,12 @@ function bindPredict() {
       ls.set("sffc_sent_" + g.gw + "_" + S.session.pid, { ts: r.savedAt, at: r.savedAt, joker: D.joker, answers: D.answers, scenarios: [...D.scenarios],
         scores: Object.fromEntries(Object.entries(D.scores).map(([k, v]) => [k, v.join("-")])) });
       $("#pMsg").innerHTML = `<div class="msg ok">✅ GW${g.gw} prediction saved at ${when(r.savedAt)}.${r.emailed ? " A copy is on its way to your email." : ""} You can change it until the deadline.</div>`;
-      $("#pSave").textContent = "Update prediction"; $("#pStatus").textContent = "";
+      const t = new Date(r.savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      $("#savedPill").innerHTML = `<span class="pill"><span class="dot"></span>Updated ${when(r.savedAt)}</span>`;
+      $("#pStatus").innerHTML = `<b style="color:var(--green)">✓ Saved at ${t}</b> · ${when(r.savedAt)}`;
+      $("#pSave").textContent = "Saved ✓"; setTimeout(() => { const b = $("#pSave"); if (b) b.textContent = "Update prediction"; }, 2500);
       S.gw[g.gw] = null; loadState();
-    } catch (e) { $("#pMsg").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; $("#pStatus").textContent = ""; }
+    } catch (e) { $("#pMsg").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; $("#pStatus").textContent = "Not saved — see the message above"; }
     $("#pSave").disabled = false;
   };
 }
@@ -335,11 +338,12 @@ async function viewGw() {
     S.gwSel = (locked[locked.length - 1] || gws[gws.length - 1]).gw;
   }
   const data = await loadGw(S.gwSel);
+  S.gwShown = data; // what's on screen — Share uses exactly this
   const g = data.gw;
   const sel = `<select class="sel" id="gwPick">${gws.map((x) => `<option value="${x.gw}" ${x.gw === S.gwSel ? "selected" : ""}>GW${x.gw}${x.locked ? "" : " (open)"}</option>`).join("")}</select>`;
   const live = data.locked && !data.final && g.matches.some((m) => !m.finished);
   const head = `<div class="row" style="margin:20px 0 6px">${sel}${live ? `<span class="pill live">Live</span>` : data.final ? `<span class="pill">Final</span>` : ""}
-    <span class="sp"></span>${data.locked ? `<div class="seg" id="gwSeg"><button data-m="table" class="${S.gwMode === "table" ? "on" : ""}">Table</button><button data-m="compare" class="${S.gwMode === "compare" ? "on" : ""}">Compare all</button></div>` : ""}</div>`;
+    <span class="sp"></span>${data.locked && data.rows?.length ? `<button class="btn sm" id="shareBtn">📸 Share</button>` : ""}${data.locked ? `<div class="seg" id="gwSeg"><button data-m="table" class="${S.gwMode === "table" ? "on" : ""}">Table</button><button data-m="compare" class="${S.gwMode === "compare" ? "on" : ""}">Compare all</button></div>` : ""}</div>`;
   if (!data.locked) {
     return head + `<div class="card pad"><b>GW${g.gw} is open until ${when(g.deadline)}.</b><p class="note">Everyone's picks appear here after the deadline. So far ${data.submittedCount} of ${S.state.players.length} have predicted.</p></div>`;
   }
@@ -391,7 +395,7 @@ async function viewTable() {
   await loadTables();
   const { gws, rows } = aggregate();
   const seg2 = `<div class="seg" id="tmSeg"><button data-m="totals" class="${S.tableMode === "totals" ? "on" : ""}">Totals</button><button data-m="bygw" class="${S.tableMode === "bygw" ? "on" : ""}">By GW</button></div>`;
-  const head = `<div class="row" style="margin:20px 0 6px">${phaseSeg()}<span class="sp"></span>${seg2}</div>`;
+  const head = `<div class="row" style="margin:20px 0 6px">${phaseSeg()}<span class="sp"></span>${rows.length ? `<button class="btn sm" id="shareBtn">📸 Share</button>` : ""}${seg2}</div>`;
   if (!rows.length) return head + `<div class="card"><div class="empty"><b>No results in this phase yet</b></div></div>`;
   const last = gws[gws.length - 1];
   if (S.tableMode === "bygw") {
@@ -410,20 +414,27 @@ async function viewStats() {
   await loadTables();
   const { rows } = aggregate();
   const pts = S.state.config.points || { pp: 3, gd: 1, cw: 0.5 };
-  // order: list of fields to rank by (highest first); the table still shows "key" as Pts
-  const mk = (title, sub, cols, key, list, order = [key]) => {
-    const cmp = (a, b) => { for (const f of order) { const d = (b[f] || 0) - (a[f] || 0); if (d) return d; } return 0; };
+  // Each table has a default order (list of fields, highest first). Tap a column header to sort by it;
+  // tap again to flip. "Player" sorts A–Z.
+  const mk = (id, title, sub, cols, key, list, order = [key]) => {
+    const st = S.statSort[id];
+    let cmp;
+    if (st && st.f === "name") cmp = (a, b) => st.dir * a.name.localeCompare(b.name);
+    else if (st) cmp = (a, b) => st.dir * ((b[st.f] || 0) - (a[st.f] || 0));
+    else cmp = (a, b) => { for (const f of order) { const d = (b[f] || 0) - (a[f] || 0); if (d) return d; } return 0; };
     const sorted = list.slice().sort((a, b) => cmp(a, b) || a.name.localeCompare(b.name));
     sorted.forEach((r, i) => r._rk = i && cmp(sorted[i - 1], r) === 0 ? sorted[i - 1]._rk : i + 1);
-    return `<div><h3 class="sub">${title}</h3><p class="note" style="margin:-4px 0 8px">${sub}</p><div class="card"><div class="scroll" style="max-height:420px"><table class="t"><thead><tr><th>#</th><th class="name">Player</th>${cols.map((c) => `<th>${c[0]}</th>`).join("")}<th>Pts</th></tr></thead><tbody>
-    ${sorted.map((r) => `<tr class="${meCls(r.pid)} ${r._rk <= 3 ? "r" + r._rk : ""}"><td class="rk">${r._rk}</td><td class="name">${esc(r.name)}</td>${cols.map((c) => `<td>${r[c[1]]}</td>`).join("")}<td class="tot">${fmtPts(r[key])}</td></tr>`).join("")}</tbody></table></div></div></div>`;
+    const arrow = (f) => (st && st.f === f ? (st.dir > 0 ? (f === "name" ? " ▲" : " ▼") : (f === "name" ? " ▼" : " ▲")) : "");
+    const th = (label, f, cls = "") => `<th class="sortable ${cls} ${st && st.f === f ? "sorted" : ""}" data-st="${id}" data-f="${f}">${label}${arrow(f)}</th>`;
+    return `<div><h3 class="sub">${title}</h3><p class="note" style="margin:-4px 0 8px">${sub}${st ? ` · <button class="link" data-streset="${id}">reset order</button>` : " · tap a column to sort"}</p><div class="card"><div class="scroll" style="max-height:420px"><table class="t"><thead><tr><th>#</th>${th("Player", "name", "name")}${cols.map((c) => th(c[0], c[1])).join("")}${th("Pts", key)}</tr></thead><tbody>
+    ${sorted.map((r) => `<tr class="${meCls(r.pid)} ${!st && r._rk <= 3 ? "r" + r._rk : ""}"><td class="rk">${r._rk}</td><td class="name">${esc(r.name)}</td>${cols.map((c) => `<td>${r[c[1]]}</td>`).join("")}<td class="tot">${fmtPts(r[key])}</td></tr>`).join("")}</tbody></table></div></div></div>`;
   };
   rows.forEach((r) => { r.predPts = r.PP * pts.pp + r.GD * pts.gd + r.CW * pts.cw; });
   return `<div class="row" style="margin:20px 0 0">${phaseSeg()}</div>` + (rows.length ? `<div class="grid2">
-    ${mk("Prediction table", "Ranked by most perfect predictions, then GD, then CW — Joker, bonus and scenarios not included", [["PP", "PP"], ["GD", "GD"], ["CW", "CW"]], "predPts", rows, ["PP", "GD", "CW"])}
-    ${mk("Joker table", "Points from the Joker match", [["PP", "JPP"], ["GD", "JGD"], ["CW", "JCW"]], "J", rows)}
-    ${mk("Bonus table", "Bonus question points", [["B1", "b1"], ["B2", "b2"]], "B", rows)}
-    ${mk("Scenario table", "Scenario points (and how many came off)", [["Hits", "SC"]], "S", rows)}
+    ${mk("pred", "Prediction table", "Ranked by most perfect predictions, then GD, then CW — Joker, bonus and scenarios not included", [["PP", "PP"], ["GD", "GD"], ["CW", "CW"]], "predPts", rows, ["PP", "GD", "CW"])}
+    ${mk("joker", "Joker table", "Points from the Joker match", [["PP", "JPP"], ["GD", "JGD"], ["CW", "JCW"]], "J", rows)}
+    ${mk("bonus", "Bonus table", "Bonus question points", [["B1", "b1"], ["B2", "b2"]], "B", rows)}
+    ${mk("scen", "Scenario table", "Scenario points (and how many came off)", [["Hits", "SC"]], "S", rows)}
   </div>` : `<div class="card"><div class="empty"><b>No results in this phase yet</b></div></div>`);
 }
 
@@ -458,6 +469,88 @@ function viewRules() {
   b.onclick = () => set(document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light");
 })();
 
+/* ============ share as image ============ */
+let LOGO = null;
+function loadLogo() { return LOGO || (LOGO = new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); setTimeout(() => res(null), 3000); i.src = "logo.png"; })); }
+async function tableImage({ title, sub, cols, rows }) {
+  try { await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]); } catch {} // never wait long for web fonts
+  const logo = await loadLogo();
+  const W = 1080, P = 48, RH = 56, HEAD = 210, TH = 54, FOOT = 90;
+  const H = HEAD + TH + rows.length * RH + FOOT;
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d");
+  const COND = '"Barlow Condensed", "Arial Narrow", sans-serif', SANS = 'Inter, system-ui, sans-serif';
+  x.fillStyle = "#0E1015"; x.fillRect(0, 0, W, H);
+  const g = x.createLinearGradient(0, 0, W, HEAD); g.addColorStop(0, "#1F1C12"); g.addColorStop(1, "#0E1015");
+  x.fillStyle = g; x.fillRect(0, 0, W, HEAD);
+  if (logo) { x.save(); x.beginPath(); x.roundRect ? x.roundRect(P, 44, 120, 120, 20) : x.rect(P, 44, 120, 120); x.clip(); x.drawImage(logo, P, 44, 120, 120); x.restore(); }
+  const tx = logo ? P + 150 : P;
+  x.fillStyle = "#F0C75E"; x.font = `800 66px ${COND}`; x.textBaseline = "alphabetic"; x.fillText(title.toUpperCase(), tx, 112);
+  x.fillStyle = "#8B8D97"; x.font = `500 30px ${SANS}`; x.fillText(sub, tx, 156);
+  // columns: first two are # and name; the rest are numbers, last is the total
+  const numCols = cols.length - 2, nameW = numCols > 6 ? 290 : 360, numW = (W - P * 2 - 70 - nameW) / numCols;
+  const colX = (i) => i === 0 ? P : i === 1 ? P + 70 : P + 70 + nameW + (i - 2) * numW + numW / 2;
+  let y = HEAD;
+  x.fillStyle = "#1B1F2B"; x.fillRect(0, y, W, TH);
+  x.font = `700 ${numCols > 6 ? 23 : 26}px ${COND}`; x.fillStyle = "#8B8D97";
+  cols.forEach((h, i) => { x.textAlign = i < 2 ? "left" : "center"; x.fillText(h.toUpperCase(), colX(i), y + 36); });
+  y += TH;
+  const medal = ["#D4AF37", "#C9CCD4", "#C98A55"];
+  rows.forEach((r, ri) => {
+    if (ri % 2) { x.fillStyle = "#13161E"; x.fillRect(0, y, W, RH); }
+    if (r[0] <= 3) { x.fillStyle = medal[r[0] - 1]; x.fillRect(0, y, 6, RH); }
+    r.forEach((v, i) => {
+      x.textAlign = i < 2 ? "left" : "center";
+      const last = i === r.length - 1;
+      x.fillStyle = i === 0 ? (r[0] <= 3 ? medal[r[0] - 1] : "#5A5D6B") : last ? "#F0C75E" : i === 1 ? "#ECE9E2" : (v === 0 || v === "0" ? "#5A5D6B" : "#ECE9E2");
+      x.font = i === 1 ? `600 29px ${SANS}` : last ? `800 34px ${COND}` : `700 30px ${COND}`;
+      let s = String(v);
+      if (i === 1) { while (x.measureText(s).width > nameW - 16 && s.length > 3) s = s.slice(0, -2) + "…"; }
+      x.fillText(s, colX(i), y + 38);
+    });
+    x.fillStyle = "#2A2F3D"; x.fillRect(0, y + RH - 1, W, 1);
+    y += RH;
+  });
+  x.textAlign = "left"; x.fillStyle = "#5A5D6B"; x.font = `500 24px ${SANS}`;
+  x.fillText(location.host || "sffc-predictions.netlify.app", P, y + 54);
+  x.textAlign = "right"; x.fillText(new Date().toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), W - P, y + 54);
+  return new Promise((res) => c.toBlob((b) => res(b), "image/png"));
+}
+function sharePanel(blob, name, text) {
+  const url = URL.createObjectURL(blob);
+  const file = new File([blob], name, { type: "image/png" });
+  const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+  const ov = document.createElement("div");
+  ov.className = "shareov";
+  ov.innerHTML = `<div class="sharebox"><img src="${url}" alt="Table image"><div class="row" style="justify-content:center;margin-top:12px">
+    ${canShare ? `<button class="btn gold" id="shGo">Share…</button>` : ""}<a class="btn ${canShare ? "" : "gold"}" href="${url}" download="${name}">Download</a><button class="btn" id="shX">Close</button></div>
+    <p class="note" style="text-align:center;margin:8px 0 0">${canShare ? "Share sends it straight to WhatsApp or anywhere else." : "Download it, or press and hold the picture to save or share it."}</p></div>`;
+  document.body.appendChild(ov);
+  const close = () => { ov.remove(); URL.revokeObjectURL(url); };
+  ov.onclick = (e) => { if (e.target === ov) close(); };
+  $("#shX", ov).onclick = close;
+  const go = $("#shGo", ov);
+  if (go) go.onclick = async () => { try { await navigator.share({ files: [file], text }); } catch {} };
+}
+async function shareGw() {
+  const data = S.gwShown; if (!data?.rows?.length) return toast("Nothing to share yet");
+  const live = !data.final && data.gw.matches.some((m) => !m.finished);
+  const qs = data.gw.questions || [];
+  const rows = data.rows.map((r) => [r.rank, r.name, r.PP, r.GD, r.CW, r.J ? fmtPts(r.J) : 0, r.B || 0, r.S || 0, fmtPts(r.T)]);
+  toast("Making the picture…");
+  const blob = await tableImage({ title: `GW${data.gw.gw} table`, sub: `SFFC Predictor League · ${live ? "live, not final yet" : data.final ? "final" : "results so far"}`, cols: ["#", "Player", "PP", "GD", "CW", "Joker", "Bonus", "Scen.", "Pts"], rows });
+  sharePanel(blob, `SFFC-GW${data.gw.gw}-table.png`, `SFFC Predictor · GW${data.gw.gw} table`);
+}
+async function shareOverall() {
+  const { gws, rows } = aggregate();
+  const ph = S.phase === "season" ? "Season" : (S.state.config.phases.find((p) => p.id === S.phase) || {}).name || "";
+  const span = gws.length ? `GW${gws[0].gw}–${gws[gws.length - 1].gw}` : "";
+  toast("Making the picture…");
+  const blob = await tableImage({ title: "Overall table", sub: `SFFC Predictor League · ${ph} · ${span}${gws.some((g) => g.live) ? " · includes live GW" : ""}`,
+    cols: ["#", "Player", "P", "PP", "GD", "CW", "Wins", "Pts"], rows: rows.map((r) => [r.rank, r.name, r.P, r.PP, r.GD, r.CW, r.wins, fmtPts(r.T)]) });
+  sharePanel(blob, `SFFC-overall-${S.phase}.png`, `SFFC Predictor · Overall (${ph})`);
+}
+
 /* ============ router ============ */
 const VIEWS = { home: viewHome, predict: viewPredict, gw: viewGw, table: viewTable, stats: viewStats, rules: viewRules };
 async function render() {
@@ -477,9 +570,18 @@ async function render() {
   if (S.view === "gw") {
     const p = $("#gwPick"); if (p) p.onchange = () => { S.gwSel = Number(p.value); render(); };
     document.querySelectorAll("#gwSeg button").forEach((b) => b.onclick = () => { S.gwMode = b.dataset.m; render(); });
+    const sb = $("#shareBtn"); if (sb) sb.onclick = () => shareGw();
   }
-  if (S.view === "table") { bindPhase(); document.querySelectorAll("#tmSeg button").forEach((b) => b.onclick = () => { S.tableMode = b.dataset.m; render(); }); }
-  if (S.view === "stats") bindPhase();
+  if (S.view === "table") { const sb = $("#shareBtn"); if (sb) sb.onclick = () => shareOverall(); bindPhase(); document.querySelectorAll("#tmSeg button").forEach((b) => b.onclick = () => { S.tableMode = b.dataset.m; render(); }); }
+  if (S.view === "stats") {
+    bindPhase();
+    document.querySelectorAll("th.sortable").forEach((h) => h.onclick = () => {
+      const id = h.dataset.st, f = h.dataset.f, cur = S.statSort[id];
+      S.statSort[id] = cur && cur.f === f ? { f, dir: -cur.dir } : { f, dir: 1 };
+      render();
+    });
+    document.querySelectorAll("[data-streset]").forEach((b) => b.onclick = () => { delete S.statSort[b.dataset.streset]; render(); });
+  }
 }
 function route() {
   const v = (location.hash || "#home").slice(1);

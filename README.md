@@ -53,5 +53,9 @@ Someone sent picks on WhatsApp? Open the GW → Predictions → **Enter** for th
 | Scenarios | pick 3 of 5; scenario N = N points if it happens |
 | Ties | PP, then GD, then CW |
 
-## Backups
-Data → **Download backup** every few weeks. **Restore** loads a backup file back in.
+## Backups (automatic)
+- **Daily snapshot:** the site saves a full copy of all data every day (last 14 kept). Admin → Data → Automatic backups lists them, with Download and Restore.
+- **Deadline email:** when a GW's deadline passes, the admin (ADMIN_EMAIL, comma-separate several) gets an email with
+  `GWn-picks.xlsx` (everyone's picks, questions, points so far) and a full backup `.json`. Once per GW.
+  "Email that GW's picks now" re-sends any GW; the GW editor's 📥 Excel button downloads it.
+- **Restore:** a snapshot's Restore button, or Data → Restore with a backup file. A snapshot is taken first, so a restore can be undone.
