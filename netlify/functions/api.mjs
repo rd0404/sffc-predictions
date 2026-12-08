@@ -202,7 +202,7 @@ function cleanGw(input, existing) {
     const prev = old[id] || {};
     const hasScore = m.h !== "" && m.h != null && m.a !== "" && m.a != null;
     return {
-      id, home, away, fplId: m.fplId ?? prev.fplId ?? null, kickoff: m.kickoff ?? prev.kickoff ?? null,
+      id, home, away, fplId: m.fplId ?? prev.fplId ?? null, pulseId: m.pulseId ?? prev.pulseId ?? null, kickoff: m.kickoff ?? prev.kickoff ?? null,
       h: hasScore ? Number(m.h) : null, a: hasScore ? Number(m.a) : null,
       manual: !!m.manual && hasScore, started: hasScore || !!prev.started, finished: m.finished ?? prev.finished ?? false,
     };

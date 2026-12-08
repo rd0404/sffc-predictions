@@ -134,6 +134,9 @@ function stickyFix() {
   document.querySelectorAll("table.t").forEach((t) => {
     const s1 = t.querySelector("thead .s1"); const off = s1 ? s1.offsetWidth : 0;
     t.querySelectorAll(".s2").forEach((el) => el.style.left = off + "px");
+    // Compare all: keep the "Actual" row pinned right under the header while scrolling down
+    const head = t.querySelector("thead"), h = head ? head.offsetHeight : 0;
+    t.querySelectorAll("tr.actual td").forEach((td) => td.style.top = h + "px");
   });
 }
 

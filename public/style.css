@@ -140,17 +140,18 @@ label.lab{display:block;font-size:12px;color:var(--mute);margin:0 0 5px;text-tra
 @keyframes xnudge{50%{transform:translateX(-5px)}}
 table.t{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
 table.t th,table.t td{padding:9px 11px;text-align:center;white-space:nowrap;border-bottom:1px solid var(--line)}
-table.t thead th{position:sticky;top:0;z-index:2;background:var(--panel2);color:var(--mute);font:700 13px "Barlow Condensed",sans-serif;letter-spacing:.7px;text-transform:uppercase}
+table.t thead th{position:sticky;top:0;z-index:3;background:var(--panel2);color:var(--mute);font:700 13px "Barlow Condensed",sans-serif;letter-spacing:.7px;text-transform:uppercase}
 table.t td.name,table.t th.name{text-align:left;font-weight:600}
 table.t .s1{position:sticky;left:0;z-index:1;background:var(--panel)}
-table.t .s2{position:sticky;z-index:1;background:var(--panel)}
-table.t thead .s1,table.t thead .s2{z-index:3;background:var(--panel2)}
+table.t .s2{position:sticky;z-index:1;background:var(--panel);box-shadow:1px 0 0 var(--line),6px 0 8px -6px #0009}
+table.t thead .s1,table.t thead .s2{z-index:5;background:var(--panel2)}
 table.t tbody tr:hover td{background:var(--hover)}
 table.t tr.me td{background:var(--me)}
 table.t td.tot{font:800 18px "Barlow Condensed",sans-serif;color:var(--gold2)}
 table.t td.rk{color:var(--dim);font-weight:700;width:40px}
 table.t tr.r1 td.rk{color:var(--gold)} table.t tr.r2 td.rk{color:var(--silver)} table.t tr.r3 td.rk{color:var(--bronze)}
-table.t tr.actual td{background:var(--panel2)!important;color:var(--gold2);font-weight:700;border-bottom:2px solid var(--gold)}
+table.t tr.actual td{background:var(--panel2)!important;color:var(--gold2);font-weight:700;border-bottom:2px solid var(--gold);position:sticky;z-index:2;box-shadow:0 4px 8px -4px #0008}
+table.t tr.actual td.s1,table.t tr.actual td.s2{z-index:4}
 td.exact{background:var(--exact-bg)!important;color:var(--exact-ink);font-weight:700}
 td.gd{background:var(--gd-bg)!important;color:var(--gd-ink)}
 td.res{background:var(--res-bg)!important;color:var(--res-ink)}
